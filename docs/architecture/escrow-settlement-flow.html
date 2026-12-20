@@ -1,0 +1,402 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>ANZ Escrow Settlement Flow</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@500;600&display=swap">
+<style>
+  /* Layout: a masthead, one wide architecture diagram on white paper (scrolls sideways on phones),
+     then a five-row stage reference beneath it. The diagram itself keeps fixed ink colours so it reads the same in both themes. */
+  :root {
+    --bg: #f6f6f4;
+    --fg: #16191f;
+    --muted: #5f6b7a;
+    --line: #d5d9de;
+    --card: #ffffff;
+    --pink: #e7157b;
+    --font-body: "IBM Plex Sans", "Helvetica Neue", Arial, sans-serif;
+    --font-mono: "IBM Plex Mono", "SFMono-Regular", Menlo, Consolas, monospace;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #141618; --fg: #eef0f2; --muted: #a2a9b3; --line: #2e3339; --card: #1c1f23; --pink: #ff4d9d;
+      color-scheme: dark;
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #141618; --fg: #eef0f2; --muted: #a2a9b3; --line: #2e3339; --card: #1c1f23; --pink: #ff4d9d;
+    color-scheme: dark;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--fg);
+    font-family: var(--font-body);
+    font-size: 15px;
+    line-height: 1.5;
+    padding-block: 2.25rem 4rem;
+    padding-left: max(16px, env(safe-area-inset-left, 0px));
+    padding-right: max(16px, env(safe-area-inset-right, 0px));
+  }
+  .page { max-width: 88rem; margin: 0 auto; }
+  .eyebrow { margin: 0 0 .4rem; font-family: var(--font-mono); font-size: .72rem; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); }
+  h1 { margin: 0 0 .5rem; font-size: clamp(1.7rem, 3.5vw, 2.3rem); line-height: 1.15; font-weight: 700; letter-spacing: -.01em; text-wrap: balance; }
+  .lede { margin: 0 0 1.75rem; max-width: 46rem; color: var(--muted); }
+
+  figure { margin: 0 0 2.5rem; }
+  .canvas {
+    overflow-x: auto;
+    border: 1px solid var(--line);
+    background: #ffffff;
+    border-radius: 6px;
+  }
+  .canvas svg { display: block; width: 100%; min-width: 1180px; height: auto; }
+  figcaption { margin-top: .75rem; font-size: .88rem; color: var(--muted); max-width: 60rem; }
+
+  /* Diagram ink (fixed, white paper) */
+  svg text { font-family: var(--font-body); fill: #16191f; }
+  .t-frame { font-size: 17px; font-weight: 600; }
+  .t-box { font-size: 14px; font-weight: 600; }
+  .t-lab { font-size: 11px; font-weight: 500; text-anchor: middle; }
+  .t-lab.l { text-anchor: start; }
+  .t-sub { font-size: 10px; fill: #5f6b7a; text-anchor: middle; }
+  .t-sub.l { text-anchor: start; }
+  .t-stage { font-size: 9px; font-weight: 600; letter-spacing: .12em; fill: #8a94a0; }
+  .t-flow { font-size: 10.5px; font-weight: 500; text-anchor: middle; paint-order: stroke; stroke: #ffffff; stroke-width: 5px; stroke-linejoin: round; }
+  .t-legend { font-size: 13px; font-weight: 500; text-anchor: middle; }
+  .t-mono { font-family: var(--font-mono); font-size: 11px; font-weight: 600; text-anchor: middle; }
+  .ic-green { color: #7aa116; }
+  .ic-white { color: #ffffff; }
+  .ic-ink { color: #16191f; }
+  .f-token { stroke: #8c4fff; }
+  .f-ingest { stroke: #ed7100; }
+  .f-verify { stroke: #0e9f8a; }
+  .f-auth { stroke: #1d8102; }
+  .f-settle { stroke: #dd344c; }
+  .t-flow.c-token { fill: #6a35d6; }
+  .t-flow.c-ingest { fill: #b85800; }
+  .t-flow.c-verify { fill: #0b7a69; }
+  .t-flow.c-auth { fill: #1d8102; }
+  .t-flow.c-settle { fill: #c22a40; }
+
+  /* Stage reference */
+  h2 { font-size: 1.1rem; margin: 0 0 1rem; }
+  .stages { display: grid; gap: .75rem; margin: 0; padding: 0; list-style: none; }
+  .stage {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: .5rem 1.5rem;
+    padding: 1rem 1.1rem;
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-left: 4px solid var(--pink);
+  }
+  @media (min-width: 760px) { .stage { grid-template-columns: minmax(0, 16rem) minmax(0, 1fr); } }
+  .stage .num { font-family: var(--font-mono); font-size: .72rem; letter-spacing: .12em; text-transform: uppercase; color: var(--pink); }
+  .stage h3 { margin: .15rem 0 .4rem; font-size: 1rem; }
+  .stage .action { margin: 0; font-size: .92rem; color: var(--muted); }
+  .stage ul { margin: 0; padding-left: 1.1rem; font-size: .92rem; }
+  .stage li + li { margin-top: .3rem; }
+  code { font-family: var(--font-mono); font-size: .85em; }
+</style>
+</head>
+<body>
+
+<main class="page">
+  <p class="eyebrow">Process architecture · Conveyancer-initiated escrow settlement</p>
+  <h1>ANZ Escrow Settlement Flow</h1>
+  <p class="lede">Five colour-coded flows across the conveyancer, the buyer and seller, the ANZ verification and settlement layers, and the external parties they call. Stage detail follows the diagram.</p>
+
+  <figure>
+    <div class="canvas">
+<svg viewBox="0 0 2000 1110" role="img" aria-label="Architecture diagram: the conveyancer issues two JWT tokens by SMS to the buyer and seller; they enter consent, biometric ID and bank details in a sandboxed ANZ web view over TLS 1.3; the ANZ verification layer checks accounts with AP+, Jumio or ConnectID and Eftsure and marks the transaction VERIFIED; the conveyancer submits with a hardware-token OTP, the backend verifies the MAC; settlement is scored by Falcon, pushed to the NPP, recorded in a WORM audit log and confirmed to both parties by SMS.">
+  <defs>
+    <marker id="m-dark" viewBox="0 0 12 12" refX="11" refY="6" markerWidth="12" markerHeight="12" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path d="M0 0L12 6L0 12z" fill="#16191f"/></marker>
+    <marker id="m-token" viewBox="0 0 12 12" refX="11" refY="6" markerWidth="12" markerHeight="12" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path d="M0 0L12 6L0 12z" fill="#8c4fff"/></marker>
+    <marker id="m-ingest" viewBox="0 0 12 12" refX="11" refY="6" markerWidth="12" markerHeight="12" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path d="M0 0L12 6L0 12z" fill="#ed7100"/></marker>
+    <marker id="m-verify" viewBox="0 0 12 12" refX="11" refY="6" markerWidth="12" markerHeight="12" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path d="M0 0L12 6L0 12z" fill="#0e9f8a"/></marker>
+    <marker id="m-auth" viewBox="0 0 12 12" refX="11" refY="6" markerWidth="12" markerHeight="12" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path d="M0 0L12 6L0 12z" fill="#1d8102"/></marker>
+    <marker id="m-settle" viewBox="0 0 12 12" refX="11" refY="6" markerWidth="12" markerHeight="12" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path d="M0 0L12 6L0 12z" fill="#dd344c"/></marker>
+
+    <symbol id="i-lock" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></symbol>
+    <symbol id="i-org" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="5" rx="1"/><rect x="3" y="16" width="6" height="5" rx="1"/><rect x="15" y="16" width="6" height="5" rx="1"/><path d="M12 8v4M6 16v-4h12v4"/></symbol>
+    <symbol id="i-account" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="1"/><circle cx="8.5" cy="8.5" r="2.5"/><rect x="13" y="6" width="5" height="5"/><path d="M6 18l2.5-4 2.5 4zM13 14.5h5v3.5h-5z"/></symbol>
+    <symbol id="i-person" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.4 3.6-7.5 8-7.5s8 3.1 8 7.5"/></symbol>
+    <symbol id="i-vault" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="17" rx="1.5"/><circle cx="12" cy="11.5" r="4.5"/><path d="M12 9.5v2l1.5 1.5M6 20v2M18 20v2"/></symbol>
+    <symbol id="i-jwt" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="12" r="4.5"/><path d="M12.5 12H21M18 12v3M21 12v2.5"/></symbol>
+    <symbol id="i-sms" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4h16a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H9l-5 4v-4a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1z"/><path d="M7 8.5h10M7 12h6"/></symbol>
+    <symbol id="i-phone" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="7" y="2" width="10" height="20" rx="2"/><path d="M10.5 18.5h3"/></symbol>
+    <symbol id="i-fido" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M8 12l2.5 2.5L16 9"/></symbol>
+    <symbol id="i-face" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8V5a2 2 0 0 1 2-2h3M16 3h3a2 2 0 0 1 2 2v3M21 16v3a2 2 0 0 1-2 2h-3M8 21H5a2 2 0 0 1-2-2v-3"/><circle cx="12" cy="12" r="4.5"/><path d="M10.4 11h.1M13.5 11h.1M10.5 13.5c.8.8 2.2.8 3 0"/></symbol>
+    <symbol id="i-card" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20M6 15h4"/></symbol>
+    <symbol id="i-db" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="6" rx="8" ry="3"/><path d="M4 6v12c0 1.7 3.6 3 8 3s8-1.3 8-3V6M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"/></symbol>
+    <symbol id="i-shield" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2l8 3v6c0 5-3.4 9-8 11-4.6-2-8-6-8-11V5z"/><path d="M8.5 12l2.5 2.5 4.5-5"/></symbol>
+    <symbol id="i-mac" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2l8 3v6c0 5-3.4 9-8 11-4.6-2-8-6-8-11V5z"/><path d="M9 9.5h6M9 12.5h6M9 15.5h4"/></symbol>
+    <symbol id="i-doc" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M6 2h8l5 5v15H6z"/><path d="M14 2v5h5M9 12h7M9 16h7"/></symbol>
+    <symbol id="i-otp" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="6" width="18" height="12" rx="2"/><rect x="6" y="9" width="12" height="3.5" rx=".5"/><path d="M7 15.5h1M10 15.5h1M13 15.5h1M16 15.5h1"/></symbol>
+    <symbol id="i-bank" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9.5L12 4l9 5.5M4 9.5h16M5 9.5v8M9.5 9.5v8M14.5 9.5v8M19 9.5v8M3 17.5h18M3 21h18"/></symbol>
+    <symbol id="i-cloud" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M7 18.5h10.5a4 4 0 0 0 .5-8 6 6 0 0 0-11.6 1.6A3.3 3.3 0 0 0 7 18.5z"/></symbol>
+    <symbol id="i-dash" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="12" rx="1.5"/><path d="M8 20h8M12 16v4M6 13l3-3 2.5 2 4-4"/></symbol>
+    <symbol id="i-payload" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7l8-4 8 4v10l-8 4-8-4z"/><path d="M4 7l8 4 8-4M12 11v10"/></symbol>
+  </defs>
+
+  <rect x="0" y="0" width="2000" height="1110" fill="#ffffff"/>
+
+  <!-- Outer platform frame -->
+  <rect x="40" y="40" width="1920" height="980" fill="none" stroke="#232f3e" stroke-width="2.5"/>
+  <rect x="40" y="40" width="64" height="64" fill="#232f3e"/>
+  <use href="#i-lock" x="54" y="54" width="36" height="36" class="ic-white"/>
+  <text x="118" y="80" class="t-frame">Escrow settlement platform</text>
+
+  <!-- ANZ environment band -->
+  <rect x="100" y="130" width="1620" height="530" fill="none" stroke="#e7157b" stroke-width="2.5"/>
+  <rect x="100" y="130" width="52" height="52" fill="#e7157b"/>
+  <use href="#i-org" x="110" y="140" width="32" height="32" class="ic-white"/>
+  <text x="166" y="162" class="t-frame">ANZ environment</text>
+
+  <!-- ===== Top corridor flows (drawn under containers) ===== -->
+  <!-- Settlement: SMS Transaction Complete to buyer and seller -->
+  <path d="M1600 230V178H600V228" fill="none" class="f-settle" stroke-width="2.5" marker-end="url(#m-settle)"/>
+  <rect x="1280" y="158" width="40" height="40" fill="#dd344c"/>
+  <use href="#i-sms" x="1286" y="164" width="28" height="28" class="ic-white"/>
+  <text x="1300" y="150" class="t-flow c-settle">SMS to Buyer &amp; Seller: "Transaction Complete"</text>
+  <!-- Verification: dashboard status back to conveyancer -->
+  <path d="M1078 230V210H610a10 10 0 0 0-20 0H278V228" fill="none" class="f-verify" stroke-width="2.5" stroke-dasharray="2 6" stroke-linecap="round" marker-end="url(#m-verify)"/>
+  <rect x="430" y="190" width="40" height="40" fill="#0e9f8a"/>
+  <use href="#i-dash" x="436" y="196" width="28" height="28" class="ic-white"/>
+  <text x="800" y="203" class="t-flow c-verify">Conveyancer dashboard: "Details Received" → VERIFIED</text>
+
+  <!-- ===== Bottom corridor: authorisation flow ===== -->
+  <path d="M350 452H400V620H970a10 10 0 0 1 20 0H1080a10 10 0 0 1 20 0H1190a10 10 0 0 1 20 0H1320V500H1372" fill="none" class="f-auth" stroke-width="2.5" marker-end="url(#m-auth)"/>
+  <rect x="680" y="600" width="40" height="40" fill="#1d8102"/>
+  <use href="#i-mac" x="686" y="606" width="28" height="28" class="ic-white"/>
+  <text x="700" y="591" class="t-flow c-auth">ANZ backend verifies MAC: submission came from the conveyancer</text>
+
+  <!-- ===== Verification flow: vendor calls ===== -->
+  <path d="M980 572V782" fill="none" class="f-verify" stroke-width="2.5" stroke-dasharray="2 6" stroke-linecap="round" marker-start="url(#m-verify)" marker-end="url(#m-verify)"/>
+  <path d="M1090 572V782" fill="none" class="f-verify" stroke-width="2.5" stroke-dasharray="2 6" stroke-linecap="round" marker-start="url(#m-verify)" marker-end="url(#m-verify)"/>
+  <path d="M1200 572V782" fill="none" class="f-verify" stroke-width="2.5" stroke-dasharray="9 6" marker-start="url(#m-verify)" marker-end="url(#m-verify)"/>
+  <text x="980" y="684" class="t-flow c-verify">CoP: MATCH /</text>
+  <text x="980" y="698" class="t-flow c-verify">NO_MATCH</text>
+  <text x="1090" y="684" class="t-flow c-verify">Biometric hash</text>
+  <text x="1090" y="698" class="t-flow c-verify">Pass / Fail</text>
+  <text x="1200" y="684" class="t-flow c-verify">Risk score</text>
+  <text x="1200" y="698" class="t-flow c-verify">(corporate entity only)</text>
+
+  <!-- ===== Container 1: Conveyancer ===== -->
+  <rect x="140" y="230" width="300" height="340" fill="#ffffff" stroke="#e7157b" stroke-width="2"/>
+  <rect x="140" y="230" width="44" height="44" fill="#e7157b"/>
+  <use href="#i-account" x="148" y="238" width="28" height="28" class="ic-white"/>
+  <text x="194" y="258" class="t-box">Conveyancer · ANZ Transactive</text>
+  <text x="160" y="290" class="t-stage">STAGE 1 · TOKEN GENERATION</text>
+  <use href="#i-person" x="170" y="300" width="40" height="40" class="ic-green"/>
+  <text x="190" y="358" class="t-lab">Conveyancer</text>
+  <line x1="218" y1="320" x2="250" y2="320" stroke="#16191f" stroke-width="2" marker-end="url(#m-dark)"/>
+  <use href="#i-vault" x="258" y="300" width="40" height="40" class="ic-green"/>
+  <text x="278" y="358" class="t-lab">New escrow</text>
+  <text x="278" y="372" class="t-sub">settlement</text>
+  <line x1="306" y1="320" x2="338" y2="320" stroke="#16191f" stroke-width="2" marker-end="url(#m-dark)"/>
+  <use href="#i-jwt" x="346" y="300" width="40" height="40" class="ic-green"/>
+  <text x="366" y="358" class="t-lab">2 × JWT</text>
+  <text x="366" y="372" class="t-sub">Buyer / Seller claims</text>
+  <line x1="160" y1="405" x2="420" y2="405" stroke="#e4e7ea" stroke-width="1"/>
+  <text x="160" y="426" class="t-stage">STAGE 4 · AUTHORISATION</text>
+  <use href="#i-doc" x="190" y="432" width="40" height="40" class="ic-green"/>
+  <text x="210" y="490" class="t-lab">Attach DDC</text>
+  <text x="210" y="504" class="t-sub">approve &amp; submit</text>
+  <line x1="238" y1="452" x2="294" y2="452" stroke="#16191f" stroke-width="2" marker-end="url(#m-dark)"/>
+  <use href="#i-otp" x="302" y="432" width="40" height="40" class="ic-green"/>
+  <text x="322" y="490" class="t-lab">Hardware / soft token</text>
+  <text x="322" y="504" class="t-sub">generates OTP</text>
+
+  <!-- Token flow: SMS gateway -->
+  <line x1="394" y1="320" x2="538" y2="320" class="f-token" stroke-width="2.5" stroke-dasharray="10 6" marker-end="url(#m-token)"/>
+  <rect x="470" y="300" width="40" height="40" fill="#8c4fff"/>
+  <use href="#i-sms" x="476" y="306" width="28" height="28" class="ic-white"/>
+  <text x="490" y="288" class="t-flow c-token">Tokens sent via</text>
+  <text x="490" y="358" class="t-flow c-token">SMS gateway / API</text>
+
+  <!-- ===== Container 2: Buyer & Seller ===== -->
+  <rect x="540" y="230" width="300" height="340" fill="#ffffff" stroke="#e7157b" stroke-width="2"/>
+  <rect x="540" y="230" width="44" height="44" fill="#e7157b"/>
+  <use href="#i-account" x="548" y="238" width="28" height="28" class="ic-white"/>
+  <text x="594" y="258" class="t-box">Buyer &amp; Seller · ANZ web view</text>
+  <text x="560" y="290" class="t-stage">STAGE 2 · DATA INGESTION</text>
+  <use href="#i-phone" x="580" y="316" width="40" height="40" class="ic-green"/>
+  <text x="600" y="374" class="t-lab">Buyer</text>
+  <use href="#i-phone" x="580" y="426" width="40" height="40" class="ic-green"/>
+  <text x="600" y="484" class="t-lab">Seller</text>
+  <line x1="622" y1="336" x2="650" y2="336" stroke="#8a94a0" stroke-width="1.5"/>
+  <line x1="622" y1="446" x2="650" y2="446" stroke="#8a94a0" stroke-width="1.5"/>
+  <line x1="650" y1="320" x2="650" y2="480" stroke="#8a94a0" stroke-width="1.5"/>
+  <line x1="650" y1="320" x2="664" y2="320" stroke="#16191f" stroke-width="2" marker-end="url(#m-dark)"/>
+  <line x1="650" y1="400" x2="664" y2="400" stroke="#16191f" stroke-width="2" marker-end="url(#m-dark)"/>
+  <line x1="650" y1="480" x2="664" y2="480" stroke="#16191f" stroke-width="2" marker-end="url(#m-dark)"/>
+  <use href="#i-fido" x="670" y="300" width="40" height="40" class="ic-green"/>
+  <text x="718" y="317" class="t-lab l">FIDO2 / WebAuthn</text>
+  <text x="718" y="331" class="t-sub l">consent to data use</text>
+  <use href="#i-face" x="670" y="380" width="40" height="40" class="ic-green"/>
+  <text x="718" y="397" class="t-lab l">Biometric ID scan</text>
+  <text x="718" y="411" class="t-sub l">face + proof of ID</text>
+  <use href="#i-card" x="670" y="460" width="40" height="40" class="ic-green"/>
+  <text x="718" y="477" class="t-lab l">BSB &amp; account number</text>
+  <text x="718" y="491" class="t-sub l">entered in sandboxed page</text>
+
+  <!-- Ingestion flow: TLS 1.3 -->
+  <line x1="842" y1="400" x2="938" y2="400" class="f-ingest" stroke-width="2.5" stroke-dasharray="14 6 3 6" marker-end="url(#m-ingest)"/>
+  <rect x="870" y="380" width="40" height="40" fill="#ed7100"/>
+  <use href="#i-lock" x="876" y="386" width="28" height="28" class="ic-white"/>
+  <text x="890" y="368" class="t-flow c-ingest">TLS 1.3</text>
+  <text x="890" y="438" class="t-flow c-ingest">encrypted browser</text>
+  <text x="890" y="451" class="t-flow c-ingest">to ANZ database</text>
+
+  <!-- ===== Container 3: ANZ verification layer ===== -->
+  <rect x="940" y="230" width="300" height="340" fill="#ffffff" stroke="#e7157b" stroke-width="2"/>
+  <rect x="940" y="230" width="44" height="44" fill="#e7157b"/>
+  <use href="#i-account" x="948" y="238" width="28" height="28" class="ic-white"/>
+  <text x="994" y="258" class="t-box">ANZ verification layer</text>
+  <text x="960" y="290" class="t-stage">STAGE 3 · BANK VERIFICATION</text>
+  <use href="#i-db" x="970" y="380" width="40" height="40" class="ic-green"/>
+  <text x="990" y="438" class="t-lab">ANZ database</text>
+  <line x1="1018" y1="400" x2="1050" y2="400" stroke="#16191f" stroke-width="2" marker-end="url(#m-dark)"/>
+  <use href="#i-shield" x="1058" y="380" width="40" height="40" class="ic-green"/>
+  <text x="1078" y="438" class="t-lab">Verification</text>
+  <text x="1078" y="452" class="t-sub">accounts &amp; names match</text>
+  <line x1="1106" y1="400" x2="1138" y2="400" stroke="#16191f" stroke-width="2" marker-end="url(#m-dark)"/>
+  <rect x="1146" y="386" width="84" height="28" rx="4" fill="#e6f7f3" stroke="#0e9f8a" stroke-width="2"/>
+  <text x="1188" y="405" class="t-mono" fill="#0b7a69">VERIFIED</text>
+  <text x="1188" y="438" class="t-sub">status on CoP MATCH</text>
+  <text x="1090" y="330" class="t-sub">Checks fire once both parties' data is received</text>
+
+  <!-- ===== Container 4: ANZ settlement & audit ===== -->
+  <rect x="1340" y="230" width="300" height="340" fill="#ffffff" stroke="#e7157b" stroke-width="2"/>
+  <rect x="1340" y="230" width="44" height="44" fill="#e7157b"/>
+  <use href="#i-account" x="1348" y="238" width="28" height="28" class="ic-white"/>
+  <text x="1394" y="258" class="t-box">ANZ settlement &amp; audit</text>
+  <text x="1360" y="290" class="t-stage">STAGE 5 · SETTLEMENT (WITHIN 24 H)</text>
+  <text x="1400" y="318" class="t-lab">Payload formatted</text>
+  <text x="1400" y="332" class="t-sub">for the clearing system</text>
+  <use href="#i-payload" x="1380" y="340" width="40" height="40" class="ic-green"/>
+  <line x1="1400" y1="472" x2="1400" y2="388" class="f-settle" stroke-width="2.5" marker-end="url(#m-settle)"/>
+  <text x="1410" y="434" class="t-sub l">scored</text>
+  <use href="#i-shield" x="1380" y="480" width="40" height="40" class="ic-green"/>
+  <text x="1400" y="538" class="t-lab">Falcon fraud engine</text>
+  <text x="1400" y="552" class="t-sub">scores ultra-low-risk</text>
+  <line x1="1428" y1="500" x2="1532" y2="500" class="f-settle" stroke-width="2.5" marker-end="url(#m-settle)"/>
+  <text x="1480" y="492" class="t-flow c-settle">transaction token</text>
+  <use href="#i-db" x="1540" y="480" width="40" height="40" class="ic-green"/>
+  <text x="1560" y="538" class="t-lab">WORM audit log</text>
+  <text x="1560" y="552" class="t-sub">Write-Once-Read-Many</text>
+
+  <!-- Settlement flow: push to NPP (outside the ANZ band) -->
+  <line x1="1428" y1="360" x2="1792" y2="360" class="f-settle" stroke-width="2.5" marker-end="url(#m-settle)"/>
+  <text x="1700" y="350" class="t-flow c-settle">pushed via API gateway</text>
+  <use href="#i-bank" x="1800" y="340" width="40" height="40" class="ic-ink"/>
+  <text x="1820" y="398" class="t-lab">NPP</text>
+  <text x="1820" y="412" class="t-sub">New Payments Platform</text>
+
+  <!-- ===== Third-party verification vendors (outside the ANZ band) ===== -->
+  <rect x="900" y="720" width="380" height="220" fill="#ffffff" stroke="#e7157b" stroke-width="2" stroke-dasharray="8 6"/>
+  <use href="#i-cloud" x="960" y="790" width="40" height="40" class="ic-green"/>
+  <text x="980" y="850" class="t-lab">AP+</text>
+  <text x="980" y="864" class="t-sub">Australian Payments Plus</text>
+  <text x="980" y="878" class="t-sub">Confirmation of Payee</text>
+  <use href="#i-cloud" x="1070" y="790" width="40" height="40" class="ic-green"/>
+  <text x="1090" y="850" class="t-lab">Jumio / ConnectID</text>
+  <text x="1090" y="864" class="t-sub">biometric hash only,</text>
+  <text x="1090" y="878" class="t-sub">no raw images stored</text>
+  <use href="#i-cloud" x="1180" y="790" width="40" height="40" class="ic-green"/>
+  <text x="1200" y="850" class="t-lab">Eftsure</text>
+  <text x="1200" y="864" class="t-sub">business directory</text>
+  <text x="1200" y="878" class="t-sub">risk score</text>
+  <text x="1090" y="968" class="t-box" text-anchor="middle">Third-party verification vendors</text>
+
+  <!-- ===== Legend ===== -->
+  <line x1="130" y1="1060" x2="270" y2="1060" class="f-token" stroke-width="2.5" stroke-dasharray="10 6" marker-end="url(#m-token)"/>
+  <text x="200" y="1090" class="t-legend">Token Flow</text>
+  <line x1="530" y1="1060" x2="670" y2="1060" class="f-ingest" stroke-width="2.5" stroke-dasharray="14 6 3 6" marker-end="url(#m-ingest)"/>
+  <text x="600" y="1090" class="t-legend">Data Ingestion Flow</text>
+  <line x1="930" y1="1060" x2="1070" y2="1060" class="f-verify" stroke-width="2.5" stroke-dasharray="2 6" stroke-linecap="round" marker-end="url(#m-verify)"/>
+  <text x="1000" y="1090" class="t-legend">Verification Flow</text>
+  <line x1="1330" y1="1060" x2="1470" y2="1060" class="f-auth" stroke-width="2.5" marker-end="url(#m-auth)"/>
+  <text x="1400" y="1090" class="t-legend">Authorisation Flow</text>
+  <line x1="1730" y1="1060" x2="1870" y2="1060" class="f-settle" stroke-width="2.5" marker-end="url(#m-settle)"/>
+  <text x="1800" y="1090" class="t-legend">Settlement Flow</text>
+</svg>
+    </div>
+    <figcaption>Tokens travel left to right from the conveyancer to the buyer and seller; their data moves into the ANZ verification layer, which calls three external vendors and reports back to the conveyancer's dashboard. The conveyancer's authorised submission travels along the bottom to settlement, which pays through the NPP, records the token in the audit log and confirms completion by SMS.</figcaption>
+  </figure>
+
+  <h2>Stage detail</h2>
+  <ol class="stages">
+    <li class="stage">
+      <div>
+        <span class="num">Stage 1</span>
+        <h3>Token Generation and Distribution</h3>
+        <p class="action">Conveyancer generates two unique tokens (Buyer/Seller) via the ANZ Platform and sends them to verified contact points.</p>
+      </div>
+      <ul>
+        <li>Conveyancer logs into ANZ Transactive and initiates a new escrow settlement.</li>
+        <li>Two JSON Web Tokens (JWT) are generated and sent through an SMS gateway/API, one to the Buyer and one to the Seller.</li>
+        <li>Each JWT carries fixed claims (Transaction ID, Role: Buyer/Seller). Any change after sending breaks the cryptographic signature.</li>
+        <li>The link opens a <code>TLS 1.3</code> encrypted web view hosted on ANZ servers, where data is encrypted immediately.</li>
+      </ul>
+    </li>
+    <li class="stage">
+      <div>
+        <span class="num">Stage 2</span>
+        <h3>Landing Page &amp; Data Ingestion</h3>
+        <p class="action">Buyer and Seller open the link, enter their BSB/Account, provide verified ID, and sign consent.</p>
+      </div>
+      <ul>
+        <li>Within the sandboxed ANZ web environment, FIDO2 / WebAuthn captures cryptographic consent for data usage during the transaction.</li>
+        <li>A biometric vendor API (e.g. Jumio or ConnectID) scans the face and proof of ID.</li>
+        <li><code>TLS 1.3</code> encrypts the BSB and account number from the browser to the ANZ database.</li>
+      </ul>
+    </li>
+    <li class="stage">
+      <div>
+        <span class="num">Stage 3</span>
+        <h3>Bank Verification Layer</h3>
+        <p class="action">ANZ verifies the accounts exist and match the names. The conveyancer's dashboard updates to "Details Received" without revealing the raw data.</p>
+      </div>
+      <ul>
+        <li>Synchronous check: BSB and account number are sent to Australian Payments Plus (AP+) for a Confirmation of Payee on both parties, returning <code>MATCH</code> or <code>NO_MATCH</code>.</li>
+        <li>Biometric hashing: Jumio or ConnectID return a cryptographic hash "Pass/Fail" to ANZ instead of raw images, removing the privacy risk.</li>
+        <li>Corporate entities only: an API call to Eftsure verifies business directories and returns a risk score.</li>
+        <li>On <code>MATCH</code> the transaction status updates to <code>VERIFIED</code> and the conveyancer dashboard updates.</li>
+      </ul>
+    </li>
+    <li class="stage">
+      <div>
+        <span class="num">Stage 4</span>
+        <h3>Conveyancer Verification &amp; Submission</h3>
+        <p class="action">Conveyancer reviews the verified ID status, attaches the Due Diligence Checklist (DDC/Tranche 2 compliance), and submits the transfer request.</p>
+      </div>
+      <ul>
+        <li>The conveyancer attaches the DDC, approves the pre-verified data and clicks "Submit".</li>
+        <li>Authorisation requires a physical hardware token or an authenticator app (soft token), which generates an OTP.</li>
+        <li>The ANZ backend uses Message Authentication Codes (MACs) to verify the submission came from an authenticated source, the conveyancer.</li>
+      </ul>
+    </li>
+    <li class="stage">
+      <div>
+        <span class="num">Stage 5</span>
+        <h3>Settlement &amp; Archival</h3>
+        <p class="action">ANZ processes the transaction within 24 hours. The dashboard shows "Pending." Once settled, data is archived, notifications are sent, and the transaction is removed from the active dashboard.</p>
+      </div>
+      <ul>
+        <li>The payload is formatted for the clearing system and pushed to the NPP (New Payments Platform) via API gateway to move the money.</li>
+        <li>Because all data is pre-verified, the ANZ Falcon fraud detection engine scores the transaction as ultra-low-risk.</li>
+        <li>The transaction token is stored in a WORM database (Write-Once-Read-Many) as an immutable audit log. It holds the ID checks, the CoP match or Eftsure risk score, and the attached DDC, proving who authorised what.</li>
+        <li>Once stored, the settlement is complete: an SMS "Transaction Complete" goes to Buyer and Seller and the transaction leaves the conveyancer's dashboard.</li>
+      </ul>
+    </li>
+  </ol>
+</main>
+</body>
+</html>
